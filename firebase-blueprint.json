@@ -1,0 +1,134 @@
+{
+  "entities": {
+    "Permit": {
+      "title": "Permit to Work Record",
+      "description": "Industrial EHS Digital Permit to Work record matching General/Cold, Work at Height, Hot Work, and Confined Space Entry formats (no base64 photos stored in main doc).",
+      "type": "object",
+      "properties": {
+        "permitNumber": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40,
+          "pattern": "^[A-Z0-9/\\-]+$",
+          "description": "Unique auto-generated permit identifier"
+        },
+        "permitType": {
+          "type": "string",
+          "enum": ["general", "height", "hot", "confined"],
+          "description": "Category of Permit to Work"
+        },
+        "docId": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Controlled EHS document ID from physical form"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "closed"],
+          "description": "Permit lifecycle state (expired derived dynamically from validToIso)"
+        },
+        "dateKey": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "maxLength": 10,
+          "description": "YYYY-MM-DD issuance date for daily archiving"
+        },
+        "shift": {
+          "type": "string",
+          "enum": ["A", "B", "C"],
+          "description": "Factory operating shift"
+        },
+        "issuedAtIso": { "type": "string", "maxLength": 40 },
+        "validFrom": { "type": "string", "maxLength": 10 },
+        "validTo": { "type": "string", "maxLength": 10 },
+        "validToIso": { "type": "string", "maxLength": 40 },
+        "area": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "machineId": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "description": { "type": "string", "minLength": 3, "maxLength": 800 },
+        "workingAgency": { "type": "string", "maxLength": 120 },
+        "deptInformed": { "type": "boolean" },
+        "plantOperating": { "type": "boolean" },
+        "issuerName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "receiverName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "inChargeName": { "type": "string", "maxLength": 100 },
+        "workers": { "type": "array", "description": "Up to 6 personnel names" },
+        "ppeChecks": { "type": "object", "description": "Map of PPE item ID to checked boolean" },
+        "isolation": { "type": "object", "description": "Energy isolation and LOTO checklist details" },
+        "specificChecks": { "type": "object", "description": "Permit-type specific YES/NO/NA precaution checks" },
+        "specificMeta": { "type": "object", "description": "Permit-type specific metadata, food safety, and gas readings" },
+        "receiverAck": { "type": "object", "description": "Receiver field inspection and first-aid acknowledgements" },
+        "transitLoto": { "type": "object", "description": "Transit LOTO handover details" },
+        "hasLotoPhoto": { "type": "boolean" },
+        "hasAreaPhoto": { "type": "boolean" },
+        "lotoPhotoMeta": { "type": "string", "maxLength": 120 },
+        "areaPhotoMeta": { "type": "string", "maxLength": 120 },
+        "renewals": { "type": "array", "description": "Same-day PTW renewal entries (max 10)" },
+        "entryRegister": { "type": "array", "description": "Confined space entry/exit register rows (max 15)" },
+        "closure": { "type": "object", "description": "Permit closure and handback metadata (null when active)" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "permitNumber",
+        "permitType",
+        "docId",
+        "status",
+        "dateKey",
+        "shift",
+        "issuedAtIso",
+        "validFrom",
+        "validTo",
+        "validToIso",
+        "area",
+        "machineId",
+        "description",
+        "workingAgency",
+        "deptInformed",
+        "plantOperating",
+        "issuerName",
+        "receiverName",
+        "inChargeName",
+        "workers",
+        "ppeChecks",
+        "isolation",
+        "specificChecks",
+        "specificMeta",
+        "receiverAck",
+        "transitLoto",
+        "hasLotoPhoto",
+        "hasAreaPhoto",
+        "lotoPhotoMeta",
+        "areaPhotoMeta",
+        "renewals",
+        "entryRegister",
+        "closure",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PermitEvidence": {
+      "title": "Permit Photo Evidence",
+      "description": "Compressed JPEG evidence photo stored in subcollection to keep parent permit documents compact.",
+      "type": "object",
+      "properties": {
+        "photoType": { "type": "string", "enum": ["loto", "area"] },
+        "dataUrl": { "type": "string", "maxLength": 350000 },
+        "fileName": { "type": "string", "maxLength": 120 },
+        "sizeBytes": { "type": "number" },
+        "capturedAtIso": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["photoType", "dataUrl", "fileName", "sizeBytes", "capturedAtIso", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/permits/{permitId}": {
+      "schema": { "$ref": "Permit" },
+      "description": "All Digital Permit to Work records, indexed by dateKey and status for open team visibility and daily archiving."
+    },
+    "/permits/{permitId}/evidence/{photoType}": {
+      "schema": { "$ref": "PermitEvidence" },
+      "description": "Mandatory LOTO and Work Area compressed JPEG evidence photos, loaded on-demand in detail and print views."
+    }
+  }
+}

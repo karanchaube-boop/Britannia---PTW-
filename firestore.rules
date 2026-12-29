@@ -1,0 +1,183 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'karanchaube@britindia.com';
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidPermit(data) {
+      return data.keys().hasAll([
+          'permitNumber', 'permitType', 'docId', 'status', 'dateKey', 'shift',
+          'issuedAtIso', 'validFrom', 'validTo', 'validToIso', 'area', 'machineId',
+          'description', 'workingAgency', 'deptInformed', 'plantOperating',
+          'issuerName', 'receiverName', 'inChargeName', 'workers', 'ppeChecks',
+          'isolation', 'specificChecks', 'specificMeta', 'receiverAck', 'transitLoto',
+          'hasLotoPhoto', 'hasAreaPhoto', 'lotoPhotoMeta', 'areaPhotoMeta',
+          'renewals', 'entryRegister', 'closure', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'permitNumber', 'permitType', 'docId', 'status', 'dateKey', 'shift',
+          'issuedAtIso', 'validFrom', 'validTo', 'validToIso', 'area', 'machineId',
+          'description', 'workingAgency', 'deptInformed', 'plantOperating',
+          'issuerName', 'receiverName', 'inChargeName', 'workers', 'ppeChecks',
+          'isolation', 'specificChecks', 'specificMeta', 'receiverAck', 'transitLoto',
+          'hasLotoPhoto', 'hasAreaPhoto', 'lotoPhotoMeta', 'areaPhotoMeta',
+          'renewals', 'entryRegister', 'closure', 'createdAt', 'updatedAt'
+        ])
+        && isValidString(data.permitNumber, 3, 40)
+        && data.permitNumber.matches('^[A-Z0-9/\\-]+$')
+        && data.permitType in ['general', 'height', 'hot', 'confined']
+        && isValidString(data.docId, 1, 60)
+        && data.status in ['active', 'closed']
+        && isValidString(data.dateKey, 10, 10)
+        && data.dateKey.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.shift in ['A', 'B', 'C']
+        && isValidString(data.issuedAtIso, 1, 40)
+        && isValidString(data.validFrom, 1, 10)
+        && isValidString(data.validTo, 1, 10)
+        && isValidString(data.validToIso, 1, 40)
+        && isValidString(data.area, 2, 120)
+        && isValidString(data.machineId, 1, 80)
+        && isValidString(data.description, 3, 800)
+        && isValidString(data.workingAgency, 0, 120)
+        && data.deptInformed is bool
+        && data.plantOperating is bool
+        && isValidString(data.issuerName, 2, 100)
+        && isValidString(data.receiverName, 2, 100)
+        && isValidString(data.inChargeName, 0, 100)
+        && data.workers is list
+        && data.workers.size() <= 6
+        && (data.workers.size() == 0 || data.workers[0] is string)
+        && data.ppeChecks is map
+        && data.isolation is map
+        && data.specificChecks is map
+        && data.specificMeta is map
+        && data.receiverAck is map
+        && data.transitLoto is map
+        && data.hasLotoPhoto is bool
+        && data.hasAreaPhoto is bool
+        && isValidString(data.lotoPhotoMeta, 0, 120)
+        && isValidString(data.areaPhotoMeta, 0, 120)
+        && data.renewals is list
+        && data.renewals.size() <= 10
+        && data.entryRegister is list
+        && data.entryRegister.size() <= 15
+        && (data.closure == null || data.closure is map);
+    }
+
+    function isValidEvidence(data, photoType) {
+      return data.keys().hasAll(['photoType', 'dataUrl', 'fileName', 'sizeBytes', 'capturedAtIso', 'createdAt'])
+        && data.keys().hasOnly(['photoType', 'dataUrl', 'fileName', 'sizeBytes', 'capturedAtIso', 'createdAt'])
+        && data.photoType == photoType
+        && photoType in ['loto', 'area']
+        && isValidString(data.dataUrl, 30, 350000)
+        && data.dataUrl.matches('^data:image/(jpeg|jpg|png|webp);base64,.*')
+        && isValidString(data.fileName, 1, 120)
+        && data.sizeBytes is number
+        && data.sizeBytes > 0
+        && data.sizeBytes <= 320000
+        && isValidString(data.capturedAtIso, 1, 40);
+    }
+
+    // Startup connectivity check document
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // Permits collection: open team visibility for plant floor as requested,
+    // strict schema/size/immutability validation on writes, admin-only delete.
+    match /permits/{permitId} {
+      allow get: if isValidId(permitId);
+      allow list: if resource.data.permitType in ['general', 'height', 'hot', 'confined'];
+
+      allow create: if isValidId(permitId)
+        && isValidPermit(incoming())
+        && incoming().status == 'active'
+        && incoming().closure == null
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(permitId)
+        && isValidPermit(incoming())
+        && incoming().permitNumber == existing().permitNumber
+        && incoming().permitType == existing().permitType
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            existing().status == 'active'
+            && (
+              // Action: Close permit with handback details
+              (
+                incoming().status == 'closed'
+                && incoming().closure is map
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'closure', 'updatedAt'])
+              )
+              // Action: Same-day renewal chart entry
+              || (
+                incoming().status == 'active'
+                && incoming().diff(existing()).affectedKeys().hasOnly(['renewals', 'validTo', 'validToIso', 'updatedAt'])
+              )
+              // Action: Update confined space entry/exit register
+              || (
+                incoming().status == 'active'
+                && existing().permitType == 'confined'
+                && incoming().diff(existing()).affectedKeys().hasOnly(['entryRegister', 'updatedAt'])
+              )
+            )
+          )
+        );
+
+      allow delete: if isValidId(permitId) && isAdmin();
+
+      // Photo evidence subcollection (compressed JPEG data URLs)
+      match /evidence/{photoType} {
+        allow get: if isValidId(permitId) && photoType in ['loto', 'area'];
+        allow list: if isValidId(permitId) && resource.data.photoType in ['loto', 'area'];
+
+        allow create: if isValidId(permitId)
+          && photoType in ['loto', 'area']
+          && isValidEvidence(incoming(), photoType)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/permits/$(permitId));
+
+        allow update: if isValidId(permitId)
+          && photoType in ['loto', 'area']
+          && isAdmin()
+          && isValidEvidence(incoming(), photoType)
+          && incoming().createdAt == existing().createdAt;
+
+        allow delete: if isValidId(permitId) && isAdmin();
+      }
+    }
+  }
+}

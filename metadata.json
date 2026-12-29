@@ -1,0 +1,6 @@
+{
+  "name": "PlantSafe PTW",
+  "description": "Digital Permit to Work (PTW) management system for industrial manufacturing plants supporting General/Cold, Work at Height, Hot Work, and Confined Space Entry permits with LOTO photo evidence, live dashboard, history search, and PDF/CSV export.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
